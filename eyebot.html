@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Eye-bot Navigation</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0A1628;
+      --accent: #00B4D8;
+      --btn-primary: #00B4D8;
+      --btn-danger: #E53935;
+      --text: #FFFFFF;
+      --card: #0D2137;
+      --status-green: #43A047;
+      --status-red: #E53935;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, sans-serif;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    header {
+      background: var(--card);
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 2px solid var(--accent);
+      flex-shrink: 0;
+    }
+
+    header h1 {
+      font-size: 1.4rem;
+      color: var(--accent);
+      letter-spacing: 1px;
+    }
+
+    header .robot-icon {
+      font-size: 1.6rem;
+    }
+
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 12px;
+      overflow-y: auto;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 14px;
+      border: 1px solid rgba(0,180,216,0.15);
+    }
+
+    /* BLE section */
+    .ble-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    #status-label {
+      font-size: 0.9rem;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.05);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--status-red);
+      flex-shrink: 0;
+      transition: background 0.3s;
+    }
+
+    #status-dot.connected { background: var(--status-green); }
+
+    /* Map section */
+    .map-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    #map {
+      width: 100%;
+      height: 40svh;
+      min-height: 220px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid rgba(0,180,216,0.2);
+      background: #0d1e30;
+    }
+
+    #search-box {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(0,180,216,0.35);
+      background: rgba(255,255,255,0.07);
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    #search-box::placeholder { color: rgba(255,255,255,0.4); }
+    #search-box:focus { border-color: var(--accent); }
+
+    /* Info section */
+    .info-section {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .info-item {
+      background: rgba(255,255,255,0.04);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .info-item.full-width {
+      grid-column: 1 / -1;
+    }
+
+    .info-label {
+      font-size: 0.7rem;
+      color: rgba(255,255,255,0.5);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+    }
+
+    .info-value {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    /* Direction badge */
+    #direction-badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 20px;
+      font-size: 1rem;
+      font-weight: 600;
+      background: rgba(0,180,216,0.15);
+      color: var(--accent);
+    }
+
+    #direction-badge.right { background: rgba(255,152,0,0.15); color: #FF9800; }
+    #direction-badge.left  { background: rgba(156,39,176,0.15); color: #CE93D8; }
+    #direction-badge.forward { background: rgba(67,160,71,0.15); color: #A5D6A7; }
+
+    /* Buttons */
+    .btn {
+      width: 100%;
+      padding: 15px;
+      border: none;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+      min-height: 52px;
+      letter-spacing: 0.3px;
+    }
+
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+
+    .btn-primary { background: var(--btn-primary); color: #000; }
+    .btn-danger  { background: var(--btn-danger); color: #fff; }
+    .btn-outline {
+      background: transparent;
+      border: 2px solid var(--accent);
+      color: var(--accent);
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    .btn-row .btn { flex: 1; }
+
+    /* Obstacle banner */
+    #obstacle-banner {
+      display: none;
+      background: var(--btn-danger);
+      color: #fff;
+      text-align: center;
+      padding: 14px 16px;
+      font-weight: 700;
+      font-size: 1rem;
+      border-radius: 12px;
+      animation: pulse 1s infinite alternate;
+    }
+
+    #obstacle-banner.show { display: block; }
+
+    @keyframes pulse {
+      from { opacity: 1; }
+      to   { opacity: 0.7; }
+    }
+
+    /* Permission note */
+    #perm-note {
+      font-size: 0.8rem;
+      color: rgba(255,255,255,0.4);
+      text-align: center;
+      padding: 4px 0 2px;
+    }
+
+    /* Google Maps autocomplete dropdown dark override */
+    .pac-container {
+      background: #0D2137 !important;
+      border: 1px solid var(--accent) !important;
+      border-radius: 8px !important;
+      color: #fff !important;
+      font-family: system-ui, sans-serif !important;
+    }
+    .pac-item { color: #ccc !important; border-top: 1px solid rgba(255,255,255,0.07) !important; }
+    .pac-item:hover, .pac-item-selected { background: rgba(0,180,216,0.1) !important; }
+    .pac-item-query { color: var(--accent) !important; }
+    .pac-matched { color: #fff !important; }
+  </style>
+</head>
+<body>
+
+<header>
+  <span class="robot-icon">🤖</span>
+  <h1>Eye-bot</h1>
+</header>
+
+<main>
+  <!-- BLE Card -->
+  <div class="card ble-section">
+    <button class="btn btn-primary" id="btn-connect">Scan &amp; Connect</button>
+    <div id="status-label">
+      <span id="status-dot"></span>
+      <span id="status-text">Disconnected</span>
+    </div>
+  </div>
+
+  <!-- Obstacle Banner -->
+  <div id="obstacle-banner">⚠️ OBSTACLE DETECTED — Car Stopped!</div>
+
+  <!-- Map Card -->
+  <div class="card map-section">
+    <div id="map"></div>
+    <input id="search-box" type="text" placeholder="Search address or tap map to set destination…">
+  </div>
+
+  <!-- Info Card -->
+  <div class="card">
+    <div class="info-section">
+      <div class="info-item full-width">
+        <div class="info-label">Destination</div>
+        <div class="info-value" id="dest-label">None set</div>
+      </div>
+      <div class="info-item">
+        <div class="info-label">Distance</div>
+        <div class="info-value" id="dist-label">-- m</div>
+      </div>
+      <div class="info-item">
+        <div class="info-label">Direction</div>
+        <div class="info-value"><span id="direction-badge">--</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Navigation Controls -->
+  <div class="card">
+    <div class="btn-row" style="margin-bottom:10px;">
+      <button class="btn btn-primary" id="btn-start" disabled>Start Navigation</button>
+    </div>
+    <div class="btn-row" style="margin-bottom:10px;">
+      <button class="btn btn-outline" id="btn-resume" style="display:none;">Resume Navigation</button>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-danger" id="btn-stop" disabled>Stop</button>
+    </div>
+    <p id="perm-note">Requires HTTPS · Android Chrome · GPS &amp; Motion permissions</p>
+  </div>
+
+  <!-- Manual Control -->
+  <div class="card" id="manual-card">
+    <div style="font-size:0.75rem;color:rgba(255,255,255,0.45);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:10px;">Manual Control</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;max-width:260px;margin:0 auto;">
+      <div></div>
+      <button class="btn btn-outline" id="mc-f" disabled style="padding:10px;min-height:48px;font-size:1.2rem;">↑</button>
+      <div></div>
+      <button class="btn btn-outline" id="mc-l" disabled style="padding:10px;min-height:48px;font-size:1.2rem;">←</button>
+      <button class="btn btn-danger"  id="mc-s" disabled style="padding:10px;min-height:48px;font-size:0.85rem;">STOP</button>
+      <button class="btn btn-outline" id="mc-r" disabled style="padding:10px;min-height:48px;font-size:1.2rem;">→</button>
+    </div>
+  </div>
+
+  <!-- Debug Log -->
+  <div class="card" id="debug-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <span style="font-size:0.75rem;color:rgba(255,255,255,0.45);text-transform:uppercase;letter-spacing:0.5px;">Debug Log</span>
+      <button onclick="document.getElementById('debug-log').innerHTML=''" style="background:none;border:1px solid rgba(255,255,255,0.15);color:rgba(255,255,255,0.4);border-radius:6px;padding:2px 8px;font-size:0.75rem;cursor:pointer;">Clear</button>
+    </div>
+    <div id="debug-log" style="font-family:monospace;font-size:0.78rem;line-height:1.6;max-height:180px;overflow-y:auto;color:#a0c9d4;word-break:break-all;"></div>
+  </div>
+</main>
+
+<!-- Google Maps API (no key, watermark acceptable for demo) -->
+<script src="https://maps.googleapis.com/maps/api/js?libraries=places&callback=initMap" async defer></script>
+
+<script>
+  // ─── State ────────────────────────────────────────────────────────────────
+  let map, destMarker, currentPosMarker, autocomplete;
+
+  let bleDevice     = null;
+  let txChar        = null; // phone → micro:bit (write)
+  let rxChar        = null; // micro:bit → phone (notify)
+
+  let currentLat    = null;
+  let currentLng    = null;
+  let deviceHeading = 0;
+
+  let destLat       = 22.319498; // default demo destination
+  let destLng       = 114.182949;
+  let destSet       = false;
+
+  let navInterval   = null;
+  let lastDirection = null;
+  let navigating    = false;
+  let distAnnounceCounter = 0;
+
+  // ─── DOM refs ─────────────────────────────────────────────────────────────
+  const btnConnect   = document.getElementById('btn-connect');
+  const btnStart     = document.getElementById('btn-start');
+  const btnStop      = document.getElementById('btn-stop');
+  const btnResume    = document.getElementById('btn-resume');
+  const statusDot    = document.getElementById('status-dot');
+  const statusText   = document.getElementById('status-text');
+  const destLabel    = document.getElementById('dest-label');
+  const distLabel    = document.getElementById('dist-label');
+  const dirBadge     = document.getElementById('direction-badge');
+  const obstacleBan  = document.getElementById('obstacle-banner');
+
+  // ─── Helpers ──────────────────────────────────────────────────────────────
+  const debugLog = document.getElementById('debug-log');
+
+  function dbg(msg, color) {
+    const ts   = new Date().toLocaleTimeString('en-GB', { hour12: false });
+    const line = document.createElement('div');
+    line.style.color = color || '#a0c9d4';
+    line.textContent = '[' + ts + '] ' + msg;
+    debugLog.appendChild(line);
+    debugLog.scrollTop = debugLog.scrollHeight;
+  }
+
+  function setStatus(msg, connected = false) {
+    statusText.textContent = msg;
+    statusDot.className    = connected ? 'connected' : '';
+    dbg(msg, connected ? '#43A047' : undefined);
+  }
+
+  function updateStartBtn() {
+    const ready = txChar && destSet;
+    btnStart.disabled = !ready;
+  }
+
+  let ttsReady = false;
+
+  function speak(msg) {
+    if (!window.speechSynthesis) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(msg);
+    u.lang  = 'en-US';
+    u.rate  = 1.05;
+    u.pitch = 1;
+    speechSynthesis.speak(u);
+  }
+
+  // Warm up TTS on first user tap (mobile requires gesture to unlock audio)
+  function initTTS() {
+    if (ttsReady) return;
+    ttsReady = true;
+    speak('Eye-bot ready.');
+  }
+  document.body.addEventListener('click', initTTS, { once: true });
+
+  // ─── Bearing & Distance ───────────────────────────────────────────────────
+  function calculateBearing(lat1, lng1, lat2, lng2) {
+    const dLng = lng2 - lng1;
+    const y = Math.sin(dLng * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180);
+    const x = Math.cos(lat1 * Math.PI / 180) * Math.sin(lat2 * Math.PI / 180) -
+              Math.sin(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.cos(dLng * Math.PI / 180);
+    let angle = Math.atan2(y, x) * 180 / Math.PI;
+    if (angle < 0) angle += 360;
+    return angle;
+  }
+
+  function haversineDistance(lat1, lng1, lat2, lng2) {
+    const R  = 6371000;
+    const r1 = lat1 * Math.PI / 180;
+    const r2 = lat2 * Math.PI / 180;
+    const dl = (lat2 - lat1) * Math.PI / 180;
+    const dg = (lng2 - lng1) * Math.PI / 180;
+    const a  = Math.sin(dl / 2) ** 2 + Math.cos(r1) * Math.cos(r2) * Math.sin(dg / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  // ─── BLE ──────────────────────────────────────────────────────────────────
+  btnConnect.addEventListener('click', async () => {
+    if (!navigator.bluetooth) {
+      setStatus('Web Bluetooth not supported');
+      return;
+    }
+    try {
+      setStatus('Scanning…');
+      bleDevice = await navigator.bluetooth.requestDevice({
+        filters: [{ namePrefix: 'BBC micro:bit' }],
+        optionalServices: ['6e400001-b5a3-f393-e0a9-e50e24dcca9e']
+      });
+
+      bleDevice.addEventListener('gattserverdisconnected', onDisconnected);
+
+      setStatus('Step 1/5: GATT connecting…');
+      const server = await bleDevice.gatt.connect();
+      await new Promise(r => setTimeout(r, 600));
+
+      setStatus('Step 2/5: Getting UART service…');
+      const service = await server.getPrimaryService('6e400001-b5a3-f393-e0a9-e50e24dcca9e');
+      await new Promise(r => setTimeout(r, 300));
+
+      setStatus('Step 3/5: Getting all characteristics…');
+      const chars = await service.getCharacteristics();
+      txChar = chars.find(c => c.uuid === '6e400002-b5a3-f393-e0a9-e50e24dcca9e');
+      rxChar = chars.find(c => c.uuid === '6e400003-b5a3-f393-e0a9-e50e24dcca9e');
+
+      dbg('Found ' + chars.length + ' char(s): ' + chars.map(c => c.uuid.slice(0,8)).join(', '));
+      chars.forEach(c => {
+        const p = c.properties;
+        dbg(c.uuid.slice(0,8) + ' → write:' + p.write + ' noResp:' + p.writeWithoutResponse + ' notify:' + p.notify);
+      });
+
+      // Auto-detect: write char = supports write or writeWithoutResponse; notify char = supports notify
+      txChar = chars.find(c => c.properties.write || c.properties.writeWithoutResponse);
+      rxChar = chars.find(c => c.properties.notify);
+
+      if (!txChar) throw new Error('No writable characteristic found');
+      dbg('Write char: ' + txChar.uuid.slice(0,8) + ' | Notify char: ' + (rxChar ? rxChar.uuid.slice(0,8) : 'none'));
+      setStatus('Step 4/5: Characteristics found…');
+
+      setStatus('Step 5/5: Starting RX notifications…');
+      try {
+        await rxChar.startNotifications();
+        rxChar.addEventListener('characteristicvaluechanged', onBleData);
+        dbg('Notifications enabled — obstacle detection active', '#43A047');
+      } catch (e) {
+        dbg('Notifications not supported — obstacle detection disabled', '#FF9800');
+      }
+
+      setStatus('Connected to ' + bleDevice.name, true);
+      speak('Connected to micro bit. Ready to navigate.');
+      btnConnect.textContent = 'Reconnect';
+      updateStartBtn();
+      updateManualBtns();
+    } catch (err) {
+      dbg('ERROR: ' + err.message, '#E53935');
+      setStatus('Failed: ' + err.message);
+      speak('Connection failed. Please try again.');
+    }
+  });
+
+  function onDisconnected() {
+    txChar = null;
+    rxChar = null;
+    setStatus('Disconnected');
+    statusDot.className = '';
+    stopNavigation(false);
+    updateStartBtn();
+    updateManualBtns();
+    speak('Micro bit disconnected.');
+  }
+
+  function onBleData(event) {
+    const value = new TextDecoder().decode(event.target.value).trim();
+    if (value === 'OBSTACLE') {
+      handleObstacle();
+    }
+    // H:NNN compass heading from micro:bit (optional, we use deviceorientation instead)
+  }
+
+  async function sendCommand(cmd) {
+    if (!txChar) return;
+    const data = new TextEncoder().encode(cmd);
+    try {
+      await txChar.writeValueWithoutResponse(data);
+      dbg('Sent (noResp): ' + cmd.trim(), '#a0c9d4');
+    } catch (e) {
+      dbg('writeNoResp failed: ' + e.message + ' — trying writeValue', '#FF9800');
+      try {
+        await txChar.writeValue(data);
+        dbg('Sent (withResp): ' + cmd.trim(), '#a0c9d4');
+      } catch (e2) {
+        dbg('Write error: ' + e2.message, '#E53935');
+      }
+    }
+  }
+
+  // ─── Obstacle handling ────────────────────────────────────────────────────
+  function handleObstacle() {
+    stopNavigation(false);
+    obstacleBan.classList.add('show');
+    btnResume.style.display = 'block';
+    setStatus('⚠️ OBSTACLE DETECTED — Car Stopped!');
+    statusDot.className = '';
+    speak('Obstacle detected! Car stopped.');
+  }
+
+  btnResume.addEventListener('click', () => {
+    obstacleBan.classList.remove('show');
+    btnResume.style.display = 'none';
+    if (txChar && destSet) {
+      startNavigation();
+    }
+  });
+
+  // ─── Navigation ───────────────────────────────────────────────────────────
+  function startNavigation() {
+    if (navigating) return;
+    navigating = true;
+    lastDirection = null;
+    distAnnounceCounter = 0;
+    btnStart.disabled  = true;
+    btnStop.disabled   = false;
+    setStatus('Navigating…', true);
+    speak('Starting navigation. Hold on.');
+    requestGPS();
+    navInterval = setInterval(requestGPS, 1000);
+  }
+
+  function stopNavigation(sendStop = true) {
+    if (navInterval) { clearInterval(navInterval); navInterval = null; }
+    navigating = false;
+    btnStart.disabled = !(txChar && destSet);
+    btnStop.disabled  = true;
+    if (sendStop) {
+      sendCommand('S\n');
+      setStatus('Stopped', !!txChar);
+      speak('Navigation stopped.');
+    }
+  }
+
+  function requestGPS() {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(pos => {
+      const acc = Math.round(pos.coords.accuracy);
+      currentLat = pos.coords.latitude;
+      currentLng = pos.coords.longitude;
+      dbg('GPS ok: ' + currentLat.toFixed(5) + ', ' + currentLng.toFixed(5) + ' (±' + acc + 'm)');
+      updateCurrentMarker();
+      updateNavigation();
+    }, err => {
+      dbg('GPS error: ' + err.message, '#FF9800');
+    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 5000 });
+  }
+
+  function updateNavigation() {
+    if (!destSet || currentLat === null) return;
+
+    const dist    = haversineDistance(currentLat, currentLng, destLat, destLng);
+    const bearing = calculateBearing(currentLat, currentLng, destLat, destLng);
+    let diff      = bearing - deviceHeading;
+
+    // Normalise diff to [-180, 180]
+    if (diff > 180)  diff -= 360;
+    if (diff < -180) diff += 360;
+
+    const distText = dist < 1000
+      ? Math.round(dist) + ' metres'
+      : (dist / 1000).toFixed(1) + ' kilometres';
+    distLabel.textContent = dist < 1000
+      ? Math.round(dist) + ' m'
+      : (dist / 1000).toFixed(2) + ' km';
+
+    if (navigating) {
+      distAnnounceCounter++;
+      if (distAnnounceCounter >= 10) {
+        speak(distText + ' remaining.');
+        distAnnounceCounter = 0;
+      }
+    }
+
+    if (dist < 5) {
+      // Arrived
+      stopNavigation(true);
+      sendCommand('S\n');
+      setStatus('Arrived at destination!', !!txChar);
+      speak('You have arrived at your destination.');
+      dirBadge.textContent = 'Arrived';
+      dirBadge.className   = '';
+      return;
+    }
+
+    let direction, cmd;
+    if (diff > 20) {
+      direction = 'Turn Right';
+      cmd       = 'R\n';
+      dirBadge.className   = 'right';
+    } else if (diff < -20) {
+      direction = 'Turn Left';
+      cmd       = 'L\n';
+      dirBadge.className   = 'left';
+    } else {
+      direction = 'Go Straight';
+      cmd       = 'F\n';
+      dirBadge.className   = 'forward';
+    }
+
+    dirBadge.textContent = direction;
+
+    if (navigating) {
+      sendCommand(cmd);
+      if (direction !== lastDirection) {
+        speak(direction);
+        lastDirection = direction;
+      }
+    }
+  }
+
+  btnStart.addEventListener('click', () => {
+    obstacleBan.classList.remove('show');
+    btnResume.style.display = 'none';
+    startNavigation();
+  });
+
+  btnStop.addEventListener('click', () => {
+    stopNavigation(true);
+  });
+
+  // ─── Manual control buttons ───────────────────────────────────────────────
+  const mcBtns = {
+    'mc-f': 'F\n',
+    'mc-l': 'L\n',
+    'mc-r': 'R\n',
+    'mc-s': 'S\n'
+  };
+  const mcLabels = { 'mc-f': 'Forward', 'mc-l': 'Left', 'mc-r': 'Right', 'mc-s': 'Stop' };
+
+  Object.entries(mcBtns).forEach(([id, cmd]) => {
+    document.getElementById(id).addEventListener('click', () => {
+      dbg('Manual: ' + mcLabels[id] + ' → ' + cmd.trim(), '#00B4D8');
+      sendCommand(cmd);
+    });
+  });
+
+  function updateManualBtns() {
+    const on = !!txChar;
+    Object.keys(mcBtns).forEach(id => {
+      document.getElementById(id).disabled = !on;
+    });
+  }
+
+  // ─── DeviceOrientation (compass) ─────────────────────────────────────────
+  async function requestOrientationPermission() {
+    if (typeof DeviceOrientationEvent !== 'undefined' &&
+        typeof DeviceOrientationEvent.requestPermission === 'function') {
+      try {
+        const perm = await DeviceOrientationEvent.requestPermission();
+        if (perm !== 'granted') {
+          console.warn('DeviceOrientation permission denied');
+          return;
+        }
+      } catch (e) {
+        console.warn('DeviceOrientation permission error:', e);
+      }
+    }
+    window.addEventListener('deviceorientation', onOrientation, true);
+  }
+
+  function onOrientation(e) {
+    // webkitCompassHeading is available on iOS; alpha (inverted) on Android
+    if (e.webkitCompassHeading != null) {
+      deviceHeading = e.webkitCompassHeading;
+    } else if (e.alpha != null) {
+      deviceHeading = (360 - e.alpha) % 360;
+    }
+  }
+
+  // ─── Google Maps ─────────────────────────────────────────────────────────
+  function initMap() {
+    const hk = { lat: 22.3193, lng: 114.1694 };
+    map = new google.maps.Map(document.getElementById('map'), {
+      center: hk,
+      zoom: 15,
+      disableDefaultUI: true,
+      zoomControl: true,
+      styles: [
+        { elementType: 'geometry', stylers: [{ color: '#0d1e30' }] },
+        { elementType: 'labels.text.fill', stylers: [{ color: '#8ec3d0' }] },
+        { elementType: 'labels.text.stroke', stylers: [{ color: '#0a1628' }] },
+        { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#1a3a5c' }] },
+        { featureType: 'road', elementType: 'labels.text.fill', stylers: [{ color: '#a0c9d4' }] },
+        { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#05101f' }] },
+        { featureType: 'poi', stylers: [{ visibility: 'off' }] },
+        { featureType: 'transit', stylers: [{ visibility: 'off' }] }
+      ]
+    });
+
+    map.addListener('click', e => {
+      setDestination(e.latLng.lat(), e.latLng.lng(), null);
+    });
+
+    // Places Autocomplete
+    autocomplete = new google.maps.places.Autocomplete(
+      document.getElementById('search-box'),
+      { fields: ['geometry', 'formatted_address'] }
+    );
+    autocomplete.bindTo('bounds', map);
+    autocomplete.addListener('place_changed', () => {
+      const place = autocomplete.getPlace();
+      if (!place.geometry) return;
+      map.panTo(place.geometry.location);
+      map.setZoom(16);
+      setDestination(
+        place.geometry.location.lat(),
+        place.geometry.location.lng(),
+        place.formatted_address
+      );
+    });
+
+    // Start GPS watch for current position marker
+    if (navigator.geolocation) {
+      navigator.geolocation.watchPosition(pos => {
+        currentLat = pos.coords.latitude;
+        currentLng = pos.coords.longitude;
+        updateCurrentMarker();
+        if (!destSet) map.setCenter({ lat: currentLat, lng: currentLng });
+      }, null, { enableHighAccuracy: false, maximumAge: 5000 });
+    }
+
+    requestOrientationPermission();
+  }
+
+  function setDestination(lat, lng, address) {
+    destLat = lat;
+    destLng = lng;
+    destSet = true;
+
+    destLabel.textContent = address || lat.toFixed(5) + ', ' + lng.toFixed(5);
+
+    if (destMarker) {
+      destMarker.setPosition({ lat, lng });
+    } else {
+      destMarker = new google.maps.Marker({
+        position: { lat, lng },
+        map,
+        title: 'Destination',
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE,
+          fillColor: '#E53935',
+          fillOpacity: 1,
+          strokeColor: '#fff',
+          strokeWeight: 2,
+          scale: 10
+        }
+      });
+    }
+
+    const shortAddr = address ? address.split(',')[0] : 'selected location';
+    speak('Destination set to ' + shortAddr + '. Tap Start Navigation when ready.');
+    updateStartBtn();
+    if (currentLat !== null) updateNavigation();
+  }
+
+  function updateCurrentMarker() {
+    const pos = { lat: currentLat, lng: currentLng };
+    if (currentPosMarker) {
+      currentPosMarker.setPosition(pos);
+    } else {
+      currentPosMarker = new google.maps.Marker({
+        position: pos,
+        map,
+        title: 'You',
+        icon: {
+          path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+          fillColor: '#00B4D8',
+          fillOpacity: 1,
+          strokeColor: '#fff',
+          strokeWeight: 1.5,
+          scale: 6,
+          rotation: deviceHeading
+        }
+      });
+    }
+    // Rotate arrow to heading
+    if (currentPosMarker) {
+      currentPosMarker.setIcon({
+        path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+        fillColor: '#00B4D8',
+        fillOpacity: 1,
+        strokeColor: '#fff',
+        strokeWeight: 1.5,
+        scale: 6,
+        rotation: deviceHeading
+      });
+    }
+  }
+
+  // Keep arrow rotation in sync with heading
+  window.addEventListener('deviceorientation', () => {
+    if (currentPosMarker) updateCurrentMarker();
+  }, true);
+</script>
+</body>
+</html>
